@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "almacen-api",
+      "runtimeExecutable": "D:\\Proyectos\\almacen-api\\.venv\\Scripts\\uvicorn.exe",
+      "runtimeArgs": ["app.main:app", "--port", "8001", "--app-dir", "D:\\Proyectos\\almacen-api"],
+      "port": 8001
+    },
+    {
+      "name": "almacen-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "D:\\Proyectos\\almacen-web", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}
