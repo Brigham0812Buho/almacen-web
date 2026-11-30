@@ -1,14 +1,17 @@
 import StorageIcon from '@mui/icons-material/Storage'
 import Visibility from '@mui/icons-material/Visibility'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
+import CloudIcon from '@mui/icons-material/Cloud'
+import ScienceIcon from '@mui/icons-material/Science'
 import {
-  Alert, Box, Button, Card, CardContent, IconButton, InputAdornment, Stack, TextField, Typography,
+  Alert, Box, Button, Card, CardContent, IconButton, InputAdornment, Stack, TextField, ToggleButton,
+  ToggleButtonGroup, Typography,
 } from '@mui/material'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import { ErrorAlert } from '../components/ErrorAlert'
-import { config } from '../config'
+import { config, switchApiMode, type ApiMode } from '../config'
 
 export default function LoginPage() {
   const { session, login, notice } = useAuth()
@@ -88,8 +91,23 @@ export default function LoginPage() {
             />
             <Button type="submit" variant="contained" size="large" loading={busy}>Ingresar</Button>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3, textAlign: 'center' }}>
-            Servidor: {config.apiUrl}
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3, mb: 1, textAlign: 'center' }}>
+            Origen de los datos
+          </Typography>
+          <ToggleButtonGroup
+            exclusive
+            fullWidth
+            size="small"
+            value={config.apiMode}
+            onChange={(_, mode: ApiMode | null) => mode && mode !== config.apiMode && switchApiMode(mode)}
+          >
+            <ToggleButton value="api"><CloudIcon fontSize="small" sx={{ mr: 1 }} />API real</ToggleButton>
+            <ToggleButton value="mock"><ScienceIcon fontSize="small" sx={{ mr: 1 }} />Demo sin backend</ToggleButton>
+          </ToggleButtonGroup>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, textAlign: 'center' }}>
+            {config.apiMode === 'mock'
+              ? 'Datos simulados en el navegador · admin/admin123 o vendedor/vendedor123'
+              : `Servidor: ${config.apiUrl}`}
           </Typography>
         </CardContent>
       </Card>

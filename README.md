@@ -30,6 +30,7 @@ edita) y `vendedor/vendedor123` (VENDEDOR, solo consulta).
 
 | variable | por defecto | uso |
 |---|---|---|
+| `VITE_API_MODE` | `api` | `api` (almacen-api real) o `mock` (sin backend) |
 | `VITE_API_URL` | `http://127.0.0.1:8001` | URL de almacen-api |
 | `VITE_CATALOG_TTL_MINUTES` | `10` | vigencia de los catálogos en IndexedDB |
 
@@ -40,7 +41,7 @@ edita) y `vendedor/vendedor123` (VENDEDOR, solo consulta).
 | `npm run dev` | servidor de desarrollo (puerto 5173 fijo) |
 | `npm run build` | `tsc -b` + build de producción en `dist/` |
 | `npm run lint` | oxlint |
-| `npm test` | Vitest (cliente HTTP, caché IndexedDB, validaciones) |
+| `npm test` | Vitest (cliente HTTP, caché IndexedDB, backend mock, validaciones) |
 | `npm run preview` | sirve `dist/` |
 
 ## Qué incluye
@@ -65,6 +66,26 @@ edita) y `vendedor/vendedor123` (VENDEDOR, solo consulta).
   formularios validan antes de enviar con las mismas reglas que `app/schemas.py`.
 - **Diseño:** menú lateral (permanente en escritorio, desplegable en móvil),
   tema claro/oscuro/sistema (botón en la barra y menú de la cuenta).
+
+## Dos modos: API real o demo sin backend
+
+En el login hay un selector **API real / Demo sin backend** (también en el menú
+de la cuenta, y por defecto con `VITE_API_MODE`).
+
+- **API real:** llama a almacen-api en `VITE_API_URL`.
+- **Demo sin backend (mock):** `src/mock/` implementa los mismos endpoints de
+  almacen-api en el navegador, con sus reglas (stock nunca negativo, costo
+  promedio ponderado, transferencias, conteo que devuelve `null` si coincide,
+  roles ADMIN/VENDEDOR, token con vencimiento) y sus errores
+  (`{"detail":{"code","message"}}` y 422 por campo). Se conecta como
+  `fetchImpl` del cliente HTTP, así que el resto de la app no sabe que es un
+  mock. Trae los mismos datos de demo que la base AlmacenDemo (3 almacenes,
+  15 productos, ~170 movimientos en 14 días, 3 bajo el mínimo). Los cambios se
+  guardan en `localStorage`; “Restablecer datos de demo” en el menú de la cuenta
+  vuelve a la semilla. Usuarios: `admin/admin123` y `vendedor/vendedor123`.
+- Cada modo usa su propia base IndexedDB de catálogos, y al cambiar de modo se
+  cierra la sesión.
+- El mock se carga en un chunk aparte solo en modo demo.
 
 ## Caché de catálogos (IndexedDB)
 
@@ -91,6 +112,7 @@ src/
   api/        http.ts (cliente fetch + ApiError), almacen.ts (endpoints), types.ts
   auth/       sesión en localStorage, AuthProvider (login, logout, 401)
   cache/      db.ts (Dexie), catalogCache.ts (TTL, invalidación), hooks useCatalog
+  mock/       mockServer.ts (almacen-api simulado) y seed.ts (datos de demo)
   components/ Layout, DataTable, ErrorAlert, selects, diálogo de catálogos
   pages/      Login, Dashboard, Productos, Movimientos (+ diálogo), Kárdex, Almacenes, Categorías
   utils/      formato (moneda PEN, fechas UTC) y validaciones

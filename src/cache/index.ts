@@ -1,10 +1,11 @@
 import { api } from '../api/almacen'
 import type { ProductoCatalogo } from '../api/types'
-import { getCatalogTtlMinutes } from '../config'
+import { config, getCatalogTtlMinutes } from '../config'
 import { CatalogCache } from './catalogCache'
 import { createCatalogDb, type CatalogName, type CatalogRows } from './db'
 
-export const catalogCache = new CatalogCache(createCatalogDb(), {
+// Una base IndexedDB por modo: los catálogos del mock no se mezclan con los reales.
+export const catalogCache = new CatalogCache(createCatalogDb(config.apiMode === 'mock' ? 'almacen-web-mock' : 'almacen-web'), {
   ttlMs: () => getCatalogTtlMinutes() * 60_000,
 })
 

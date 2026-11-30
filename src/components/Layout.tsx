@@ -6,6 +6,9 @@ import LightModeIcon from '@mui/icons-material/LightMode'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
+import RestartAltIcon from '@mui/icons-material/RestartAlt'
+import ScienceIcon from '@mui/icons-material/Science'
+import CloudIcon from '@mui/icons-material/Cloud'
 import StorageIcon from '@mui/icons-material/Storage'
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import SyncIcon from '@mui/icons-material/Sync'
@@ -19,6 +22,7 @@ import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/authContext'
 import { useCatalogs } from '../cache/catalogContext'
+import { config, switchApiMode } from '../config'
 import { CatalogStatusDialog } from './CatalogStatusDialog'
 import { PageLoader } from './PageLoader'
 
@@ -41,7 +45,7 @@ export function Layout() {
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const { usuario, isAdmin, logout } = useAuth()
-  const { refreshAll } = useCatalogs()
+  const { refreshAll, cache } = useCatalogs()
   const { mode, systemMode, setMode } = useColorScheme()
   const location = useLocation()
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
@@ -102,6 +106,11 @@ export function Layout() {
           <Typography variant="h6" sx={{ flex: 1 }} noWrap>
             {NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)))?.label ?? 'Almacén'}
           </Typography>
+          {config.apiMode === 'mock' && (
+            <Tooltip title="Datos simulados en el navegador: no se llama a almacen-api">
+              <Chip icon={<ScienceIcon />} color="secondary" size="small" label={desktop ? 'Demo sin backend' : 'Demo'} />
+            </Tooltip>
+          )}
           <Tooltip title="Actualizar catálogos (almacenes, categorías, productos)">
             <IconButton
               onClick={async () => {
@@ -139,6 +148,31 @@ export function Layout() {
               <ListItemIcon>{dark ? <DarkModeIcon fontSize="small" /> : <LightModeIcon fontSize="small" />}</ListItemIcon>
               {mode === 'system' ? 'Tema: según el sistema' : `Tema: ${dark ? 'oscuro' : 'claro'} (usar el del sistema)`}
             </MenuItem>
+            <Divider />
+            {config.apiMode === 'mock' ? (
+              <MenuItem onClick={() => switchApiMode('api')}>
+                <ListItemIcon><CloudIcon fontSize="small" /></ListItemIcon>
+                Usar la API real
+              </MenuItem>
+            ) : (
+              <MenuItem onClick={() => switchApiMode('mock')}>
+                <ListItemIcon><ScienceIcon fontSize="small" /></ListItemIcon>
+                Usar demo sin backend
+              </MenuItem>
+            )}
+            {config.apiMode === 'mock' && (
+              <MenuItem
+                onClick={async () => {
+                  const { resetMockDb } = await import('../mock/mockServer')
+                  resetMockDb()
+                  await cache.clear()
+                  window.location.reload()
+                }}
+              >
+                <ListItemIcon><RestartAltIcon fontSize="small" /></ListItemIcon>
+                Restablecer datos de demo
+              </MenuItem>
+            )}
             <MenuItem onClick={() => { setUserMenu(null); logout() }}>
               <ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
               Cerrar sesión

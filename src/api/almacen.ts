@@ -16,8 +16,18 @@ export function onUnauthorized(listener: UnauthorizedListener): () => void {
   return () => listeners.delete(listener)
 }
 
+/** En modo mock el "servidor" es src/mock (se carga solo si hace falta). */
+let mockFetch: Promise<typeof fetch> | null = null
+const fetchImpl: typeof fetch | undefined = config.apiMode === 'mock'
+  ? async (...args) => {
+      mockFetch ??= import('../mock/mockServer').then((m) => m.createMockFetch({ persist: true, latencyMs: 200 }))
+      return (await mockFetch)(...args)
+    }
+  : undefined
+
 export const http = createHttpClient({
-  baseUrl: config.apiUrl,
+  baseUrl: config.apiMode === 'mock' ? 'http://mock.local' : config.apiUrl,
+  fetchImpl,
   getToken: sessionStore.token,
   onUnauthorized: (error) => listeners.forEach((l) => l(error)),
 })

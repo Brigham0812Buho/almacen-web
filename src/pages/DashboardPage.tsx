@@ -13,6 +13,7 @@ import { PieChart } from '@mui/x-charts/PieChart'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { api } from '../api/almacen'
+import { config } from '../config'
 import { useCatalog } from '../cache/catalogContext'
 import { useChartPalette } from '../components/chartPalette'
 import { ErrorAlert } from '../components/ErrorAlert'
@@ -103,7 +104,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle="Stock, valor y movimientos en vivo desde almacen-api"
+        subtitle={config.apiMode === 'mock' ? 'Stock, valor y movimientos simulados (demo sin backend)' : 'Stock, valor y movimientos en vivo desde almacen-api'}
         actions={<Button startIcon={<RefreshIcon />} onClick={reloadAll}>Recargar</Button>}
       />
       <ErrorAlert error={error} onRetry={reloadAll} />
