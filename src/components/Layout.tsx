@@ -29,13 +29,13 @@ import { PageLoader } from './PageLoader'
 const DRAWER = 240
 
 const NAV = [
-  { to: '/', label: 'Dashboard', icon: <DashboardIcon /> },
-  { to: '/productos', label: 'Productos', icon: <Inventory2Icon /> },
-  { to: '/movimientos', label: 'Movimientos', icon: <SwapHorizIcon /> },
-  { to: '/kardex', label: 'Kárdex', icon: <ReceiptLongIcon /> },
-  { to: '/almacenes', label: 'Almacenes', icon: <WarehouseIcon /> },
-  { to: '/compras', label: 'Compras', icon: <WarehouseIcon /> },
-  { to: '/categorias', label: 'Categorías', icon: <CategoryIcon /> },
+  { to: '/', label: 'Dashboard', icon: <DashboardIcon />, permiso: 'almacen.resumen:ver' },
+  { to: '/productos', label: 'Productos', icon: <Inventory2Icon />, permiso: 'almacen.productos:ver' },
+  { to: '/movimientos', label: 'Movimientos', icon: <SwapHorizIcon />, permiso: 'almacen.movimientos:ver' },
+  { to: '/kardex', label: 'Kárdex', icon: <ReceiptLongIcon />, permiso: 'almacen.kardex:ver' },
+  { to: '/almacenes', label: 'Almacenes', icon: <WarehouseIcon />, permiso: 'almacen.almacenes:ver' },
+  { to: '/compras', label: 'Compras', icon: <WarehouseIcon />, permiso: 'compras.ordenes:ver' },
+  { to: '/categorias', label: 'Categorías', icon: <CategoryIcon />, permiso: 'almacen.categorias:ver' },
 ]
 
 export function Layout() {
@@ -45,7 +45,8 @@ export function Layout() {
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const { usuario, isAdmin, logout } = useAuth()
+  const { usuario, puede, logout } = useAuth()
+  const edita = puede('almacen.productos:editar')
   const { refreshAll, cache } = useCatalogs()
   const { mode, systemMode, setMode } = useColorScheme()
   const location = useLocation()
@@ -62,7 +63,7 @@ export function Layout() {
       </Toolbar>
       <Divider />
       <List sx={{ px: 1, flex: 1 }}>
-        {NAV.map((item) => {
+        {NAV.filter((item) => puede(item.permiso)).map((item) => {
           const selected = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
           return (
             <ListItemButton
@@ -83,8 +84,8 @@ export function Layout() {
       <Box sx={{ p: 2 }}>
         <Chip
           size="small"
-          color={isAdmin ? 'primary' : 'default'}
-          label={isAdmin ? 'ADMIN · edita' : `${usuario?.rol ?? ''} · solo consulta`}
+          color={edita ? 'primary' : 'default'}
+          label={`${usuario?.rol ?? ''} · ${edita ? 'edita' : 'solo consulta'}`}
         />
       </Box>
     </Box>

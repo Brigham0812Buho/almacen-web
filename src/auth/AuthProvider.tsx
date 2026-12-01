@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       usuario: session?.usuario ?? null,
-      isAdmin: session?.usuario.rol === 'ADMIN',
+      puede: (permiso: string) => !!session?.usuario.permisos?.includes(permiso),
       notice,
       login,
       logout,

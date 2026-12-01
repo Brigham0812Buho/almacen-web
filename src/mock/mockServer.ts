@@ -8,6 +8,7 @@
  */
 import type { Almacen, Movimiento, Producto, ProductoCatalogo } from '../api/types'
 import { createSeed, key, totalStock, type MockDb } from './seed'
+import { permisosDe } from '../auth/permisos'
 
 const STORAGE_KEY = 'almacen-web.mockdb'
 const TOKEN_MINUTES = 480
@@ -126,9 +127,19 @@ export function createMockFetch(options: MockOptions = {}): typeof fetch & { db:
     if (!u.activo) throw new Fail(401, 'UNAUTHORIZED', 'El usuario no existe o está desactivado')
     return u
   }
-  const soloAdmin = (u: { rol: string }) => {
-    if (u.rol !== 'ADMIN') throw new Fail(403, 'FORBIDDEN', 'Requiere rol ADMIN')
+  // Como almacen-api: los permisos de almacén del rol (ver auth/permisos.ts).
+  const permisos = (u: { rol: string }) => permisosDe({ rol: u.rol }).filter((p) => p.startsWith('almacen.'))
+  const exige = (u: { rol: string }, permiso: string) => {
+    if (!permisos(u).includes(permiso)) throw new Fail(403, 'FORBIDDEN', `Requiere el permiso ${permiso}`)
   }
+  /** Permiso de cada escritura según la ruta. */
+  const permisoEscritura = (path: string) =>
+    path.startsWith('/almacenes') ? 'almacen.almacenes:editar'
+      : path.startsWith('/categorias') ? 'almacen.categorias:editar'
+        : /^\/movimientos\/(ajustes|conteos)/.test(path) ? 'almacen.ajustes:registrar'
+          : path.startsWith('/movimientos') ? 'almacen.movimientos:registrar'
+            : path.startsWith('/productos') ? 'almacen.productos:editar'
+              : 'almacen.sincronizacion:ejecutar'
 
   // ------------------------------------------------------------ validación de cuerpos
   type Rule = { name: string; type: 'int' | 'num' | 'str' | 'bool'; required?: boolean; gt?: number; ge?: number; le?: number; min?: number; max?: number; pattern?: RegExp }
@@ -189,15 +200,15 @@ export function createMockFetch(options: MockOptions = {}): typeof fetch & { db:
       const exp = now() + TOKEN_MINUTES * 60_000
       return ok({
         access_token: `mock.${u.id}.${exp}`, token_type: 'bearer', expira_en: TOKEN_MINUTES * 60,
-        usuario: { id: u.id, usuario: u.usuario, nombre: u.nombre, rol: u.rol },
+        usuario: { id: u.id, usuario: u.usuario, nombre: u.nombre, rol: u.rol, permisos: permisos(u) },
       })
     }
 
     const u = usuarioDe(headers)
     const write = method !== 'GET'
-    if (write) soloAdmin(u)
+    if (write) exige(u, permisoEscritura(path))
 
-    if (is('GET', '/auth/me')) return ok({ id: u.id, usuario: u.usuario, nombre: u.nombre, rol: u.rol })
+    if (is('GET', '/auth/me')) return ok({ id: u.id, usuario: u.usuario, nombre: u.nombre, rol: u.rol, permisos: permisos(u) })
 
     // almacenes
     if (is('GET', '/almacenes')) return ok([...db.almacenes].sort((a, b) => a.codigo.localeCompare(b.codigo)))

@@ -158,7 +158,8 @@ function ProductoDialog({ producto, categorias, onClose, onSaved }: {
 type Fila = ProductoCatalogo & { stock_total: number | null; stock_por_almacen: StockAlmacen[] }
 
 export default function ProductosPage() {
-  const { isAdmin } = useAuth()
+  const { puede } = useAuth()
+  const editar = puede('almacen.productos:editar')
   const navigate = useNavigate()
   const productos = useCatalog('productos')
   const categorias = useCatalog('categorias')
@@ -224,7 +225,7 @@ export default function ProductosPage() {
       render: (p) => (
         <Box sx={{ whiteSpace: 'nowrap' }}>
           <Tooltip title="Kárdex"><IconButton size="small" onClick={() => navigate(`/kardex/${p.id}`)}><ReceiptLongIcon fontSize="small" /></IconButton></Tooltip>
-          {isAdmin && <Tooltip title="Editar"><IconButton size="small" onClick={() => setEditing(p)}><EditIcon fontSize="small" /></IconButton></Tooltip>}
+          {editar && <Tooltip title="Editar"><IconButton size="small" onClick={() => setEditing(p)}><EditIcon fontSize="small" /></IconButton></Tooltip>}
         </Box>
       ),
     },
@@ -238,7 +239,7 @@ export default function ProductosPage() {
         actions={
           <>
             <Button startIcon={<RefreshIcon />} onClick={stock.reload}>Stock</Button>
-            {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Nuevo producto</Button>}
+            {editar && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Nuevo producto</Button>}
           </>
         }
       />

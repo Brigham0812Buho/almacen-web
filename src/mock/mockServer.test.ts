@@ -25,6 +25,7 @@ describe('mock de almacen-api', () => {
   it('login: credenciales correctas devuelven token y usuario; incorrectas, INVALID_CREDENTIALS', async () => {
     const out = await login()
     expect(out.usuario).toMatchObject({ usuario: 'admin', rol: 'ADMIN' })
+    expect(out.usuario.permisos).toContain('almacen.sincronizacion:ejecutar')
     expect(out.expira_en).toBeGreaterThan(0)
     token = null
     const e = await fail(login('admin', 'mala'))
@@ -38,7 +39,9 @@ describe('mock de almacen-api', () => {
   })
 
   it('VENDEDOR consulta pero no escribe (403 FORBIDDEN)', async () => {
-    await login('vendedor', 'vendedor123')
+    const out = await login('vendedor', 'vendedor123')
+    expect(out.usuario.permisos).toContain('almacen.kardex:ver')
+    expect(out.usuario.permisos).not.toContain('almacen.movimientos:registrar')
     expect((await client.get<unknown[]>('/almacenes')).length).toBe(3)
     expect(await fail(client.post('/categorias', { nombre: 'Nueva' }))).toMatchObject({ status: 403, code: 'FORBIDDEN' })
   })

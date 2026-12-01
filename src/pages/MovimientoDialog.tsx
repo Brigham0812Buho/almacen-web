@@ -3,6 +3,7 @@ import {
 } from '@mui/material'
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { api } from '../api/almacen'
+import { useAuth } from '../auth/authContext'
 import type { Producto } from '../api/types'
 import { useCatalog } from '../cache/catalogContext'
 import { ErrorAlert } from '../components/ErrorAlert'
@@ -48,7 +49,10 @@ export function MovimientoDialog({ initial = 'entrada', productoId, onClose, onS
 }) {
   const productos = useCatalog('productos')
   const almacenes = useCatalog('almacenes')
-  const [tipo, setTipo] = useState<TipoForm>(initial)
+  const { puede } = useAuth()
+  // entradas, salidas y transferencias: movimientos; ajustes y conteos: ajustes
+  const tabs = TABS.filter((t) => puede(['ajuste', 'conteo'].includes(t.value) ? 'almacen.ajustes:registrar' : 'almacen.movimientos:registrar'))
+  const [tipo, setTipo] = useState<TipoForm>(tabs.some((t) => t.value === initial) ? initial : (tabs[0]?.value ?? initial))
   const [form, setForm] = useState<Form>({ ...EMPTY, producto_id: productoId ?? null })
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -124,7 +128,7 @@ export function MovimientoDialog({ initial = 'entrada', productoId, onClose, onS
         allowScrollButtonsMobile
         sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}
       >
-        {TABS.map((t) => <Tab key={t.value} value={t.value} label={t.label} />)}
+        {tabs.map((t) => <Tab key={t.value} value={t.value} label={t.label} />)}
       </Tabs>
       <DialogContent>
         <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>{help}</Alert>

@@ -7,6 +7,8 @@ export interface Usuario {
   usuario: string
   nombre: string
   rol: Rol
+  /** almacen.productos:editar… (sin ellos, se deducen del rol: ver auth/permisos.ts) */
+  permisos?: string[]
 }
 
 export interface TokenOut {

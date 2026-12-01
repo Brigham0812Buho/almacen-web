@@ -78,7 +78,8 @@ function AlmacenDialog({ almacen, onClose, onSaved }: { almacen: Almacen | 'new'
 }
 
 export default function AlmacenesPage() {
-  const { isAdmin } = useAuth()
+  const { puede } = useAuth()
+  const editar = puede('almacen.almacenes:editar')
   const almacenes = useCatalog('almacenes')
   const { invalidate } = useCatalogs()
   const [editing, setEditing] = useState<Almacen | 'new' | null>(null)
@@ -88,7 +89,7 @@ export default function AlmacenesPage() {
     { key: 'nombre', label: 'Nombre', render: (a) => a.nombre, sortValue: (a) => a.nombre },
     { key: 'direccion', label: 'Dirección', render: (a) => a.direccion ?? '—', hideOnMobile: true },
     { key: 'activo', label: 'Estado', render: (a) => <Chip size="small" color={a.activo ? 'success' : 'default'} label={a.activo ? 'Activo' : 'Inactivo'} /> },
-    ...(isAdmin ? [{
+    ...(editar ? [{
       key: 'acciones', label: '', align: 'right' as const,
       render: (a: Almacen) => <Tooltip title="Editar"><IconButton size="small" onClick={() => setEditing(a)}><EditIcon fontSize="small" /></IconButton></Tooltip>,
     }] : []),
@@ -99,7 +100,7 @@ export default function AlmacenesPage() {
       <PageHeader
         title="Almacenes"
         subtitle="Depósitos y tiendas donde se guarda el stock"
-        actions={isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Nuevo almacén</Button>}
+        actions={editar && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Nuevo almacén</Button>}
       />
       <ErrorAlert error={almacenes.error} onRetry={() => invalidate('almacenes')} />
       <DataTable

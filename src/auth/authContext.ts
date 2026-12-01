@@ -5,8 +5,8 @@ import type { Session } from './session'
 export interface AuthContextValue {
   session: Session | null
   usuario: Usuario | null
-  /** ADMIN registra y modifica; VENDEDOR solo consulta. */
-  isAdmin: boolean
+  /** ¿La sesión tiene este permiso (`almacen.productos:editar`, `compras.ordenes:aprobar`…)? */
+  puede: (permiso: string) => boolean
   /** Aviso para la pantalla de login (p. ej. "tu sesión venció"). */
   notice: string | null
   login: (usuario: string, password: string) => Promise<void>

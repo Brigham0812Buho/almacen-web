@@ -16,7 +16,7 @@ import { fmtDateTime, fmtMoney, TIPOS_MOVIMIENTO, tipoMovimiento } from '../util
 import { MovimientoDialog } from './MovimientoDialog'
 
 export default function MovimientosPage() {
-  const { isAdmin } = useAuth()
+  const { puede } = useAuth()
   const productos = useCatalog('productos')
   const almacenes = useCatalog('almacenes')
   const [tipo, setTipo] = useState('')
@@ -77,7 +77,7 @@ export default function MovimientosPage() {
         actions={
           <>
             <Button startIcon={<RefreshIcon />} onClick={movs.reload}>Recargar</Button>
-            {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog(true)}>Registrar movimiento</Button>}
+            {(puede('almacen.movimientos:registrar') || puede('almacen.ajustes:registrar')) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog(true)}>Registrar movimiento</Button>}
           </>
         }
       />

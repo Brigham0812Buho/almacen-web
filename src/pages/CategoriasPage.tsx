@@ -52,7 +52,8 @@ function NuevaCategoria({ onClose, onSaved }: { onClose: () => void; onSaved: ()
 }
 
 export default function CategoriasPage() {
-  const { isAdmin } = useAuth()
+  const { puede } = useAuth()
+  const editar = puede('almacen.categorias:editar')
   const categorias = useCatalog('categorias')
   const productos = useCatalog('productos')
   const { invalidate } = useCatalogs()
@@ -75,7 +76,7 @@ export default function CategoriasPage() {
       <PageHeader
         title="Categorías"
         subtitle="Agrupan los productos del catálogo"
-        actions={isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Nueva categoría</Button>}
+        actions={editar && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Nueva categoría</Button>}
       />
       <ErrorAlert error={categorias.error} onRetry={() => invalidate('categorias')} />
       <DataTable

@@ -12,7 +12,7 @@ interface Proveedor { id: number; razon_social: string }
 interface Producto { ref: string; nombre: string; activo: boolean }
 
 export default function ComprasPage() {
-  const { session, isAdmin } = useAuth()
+  const { session, puede } = useAuth()
   const [ordenes, setOrdenes] = useState<Orden[]>([])
   const [detalle, setDetalle] = useState<Detalle>()
   const [proveedores, setProveedores] = useState<Proveedor[]>([])
@@ -66,15 +66,15 @@ export default function ComprasPage() {
   return <Stack spacing={3}>
     <Typography variant="h4">Compras</Typography>
     {error && <Alert severity="error">{error}</Alert>}
-    <Paper sx={{p: 3}}><Stack spacing={2}>
-      <details><summary>Registrar proveedor</summary><Stack spacing={1} sx={{mt:2}}>
+    {puede('compras.ordenes:crear') && <Paper sx={{p: 3}}><Stack spacing={2}>
+      {puede('compras.proveedores:editar') && <details><summary>Registrar proveedor</summary><Stack spacing={1} sx={{mt:2}}>
         <TextField label="RUC" value={ruc} onChange={e => setRuc(e.target.value)}/>
         <TextField label="Razón social" value={razon} onChange={e => setRazon(e.target.value)}/>
         <Button disabled={ocupado || !/^\d{11}$/.test(ruc) || !razon.trim()} onClick={() => ejecutar(async () => {
           const p = await api<Proveedor>('/proveedores',{ruc,razon_social:razon.trim()})
           setProveedores(prev => [...prev,p]); setProveedor(String(p.id)); setRuc(''); setRazon('')
         })}>Guardar proveedor</Button>
-      </Stack></details>
+      </Stack></details>}
       <Typography variant="h6">Nueva orden</Typography>
       <TextField select label="Proveedor" value={proveedor} onChange={e => setProveedor(e.target.value)}>
         {proveedores.map(p => <MenuItem key={p.id} value={String(p.id)}>{p.razon_social}</MenuItem>)}
@@ -97,7 +97,7 @@ export default function ComprasPage() {
         const nueva = await api<Detalle>('/ordenes',{proveedor_id:+proveedor,fecha_entrega:entrega || null,items})
         setItems([]); setDetalle(nueva); setRecibir({}); await cargar()
       })}>Guardar borrador</Button>
-    </Stack></Paper>
+    </Stack></Paper>}
     <Paper sx={{p:3}}><Stack spacing={1}>
       <Typography variant="h6">Órdenes de compra</Typography>
       <TextField select label="Mostrar" value={filtro} onChange={e => setFiltro(e.target.value)}>
@@ -111,20 +111,20 @@ export default function ComprasPage() {
       <Typography variant="h6">{detalle.numero} · {detalle.estado}</Typography>
       {detalle.items.map(i => <Stack key={i.producto_ref} spacing={1}>
         <Typography>{i.descripcion} · Pedido {i.cantidad} · Recibido {i.cantidad-i.pendiente} · Pendiente {i.pendiente}</Typography>
-        {['ENVIADA','PARCIAL'].includes(detalle.estado) && i.pendiente > 0 &&
+        {['ENVIADA','PARCIAL'].includes(detalle.estado) && i.pendiente > 0 && puede('compras.recepciones:registrar') &&
           <TextField label={'Recibir ' + i.producto_ref} type="number" value={recibir[i.producto_ref] || ''} onChange={e => setRecibir({...recibir,[i.producto_ref]:e.target.value})}/>}
       </Stack>)}
-      {detalle.estado === 'BORRADOR' && isAdmin && <Button disabled={ocupado} onClick={() => ejecutar(async () => {
+      {detalle.estado === 'BORRADOR' && puede('compras.ordenes:aprobar') && <Button disabled={ocupado} onClick={() => ejecutar(async () => {
         await api('/ordenes/' + detalle.id + '/aprobar',{}); await abrir(detalle.id); await cargar()
       })}>Aprobar orden</Button>}
-      {['ENVIADA','PARCIAL'].includes(detalle.estado) && <Button variant="contained" disabled={ocupado || !Object.values(recibir).some(v => +v > 0) || detalle.items.some(i => {
+      {['ENVIADA','PARCIAL'].includes(detalle.estado) && puede('compras.recepciones:registrar') && <Button variant="contained" disabled={ocupado || !Object.values(recibir).some(v => +v > 0) || detalle.items.some(i => {
         const n = +(recibir[i.producto_ref] || 0); return !Number.isInteger(n) || n < 0 || n > i.pendiente
       })} onClick={() => ejecutar(async () => {
         await api('/recepciones',{orden_id:detalle.id,items:Object.entries(recibir).filter(([,v]) => +v > 0).map(([producto_ref,v]) => ({producto_ref,cantidad:+v}))})
         await abrir(detalle.id); await cargar()
       })}>Registrar recepción</Button>}
       {detalle.recepciones.map(r => <Typography key={r.id}>{r.numero} · Almacén {r.estado_almacen}
-        {['PENDIENTE','RECHAZADA'].includes(r.estado_almacen) && <Button disabled={ocupado} onClick={() => ejecutar(async () => {
+        {['PENDIENTE','RECHAZADA'].includes(r.estado_almacen) && puede('compras.recepciones:registrar') && <Button disabled={ocupado} onClick={() => ejecutar(async () => {
           await api('/recepciones/' + r.id + '/registrar-almacen',{}); await abrir(detalle.id)
         })}>Reintentar entrada</Button>}</Typography>)}
     </Stack></Paper>}

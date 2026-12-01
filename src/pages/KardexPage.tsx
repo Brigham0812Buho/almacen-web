@@ -19,7 +19,7 @@ export default function KardexPage() {
   const { productoId: param } = useParams()
   const productoId = param && Number.isInteger(Number(param)) ? Number(param) : null
   const navigate = useNavigate()
-  const { isAdmin } = useAuth()
+  const { puede } = useAuth()
   const productos = useCatalog('productos')
   const almacenes = useCatalog('almacenes')
   const [almacenId, setAlmacenId] = useState<number | null>(null)
@@ -54,7 +54,7 @@ export default function KardexPage() {
         actions={productoId && (
           <>
             <Button startIcon={<RefreshIcon />} onClick={reload}>Recargar</Button>
-            {isAdmin && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog(true)}>Registrar movimiento</Button>}
+            {(puede('almacen.movimientos:registrar') || puede('almacen.ajustes:registrar')) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog(true)}>Registrar movimiento</Button>}
           </>
         )}
       />

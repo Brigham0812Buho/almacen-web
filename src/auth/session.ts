@@ -1,4 +1,5 @@
 import type { TokenOut, Usuario } from '../api/types'
+import { permisosDe } from './permisos'
 
 /** Sesión guardada en localStorage (token JWT + usuario + vencimiento). */
 export interface Session {
@@ -11,7 +12,9 @@ export interface Session {
 const KEY = 'almacen-web.session'
 
 export function sessionFromToken(out: TokenOut, now = Date.now()): Session {
-  return { token: out.access_token, usuario: out.usuario, expiresAt: now + out.expira_en * 1000 }
+  // Se guardan ya resueltos (backend, token del gateway o rol): ver auth/permisos.ts.
+  const usuario = { ...out.usuario, permisos: permisosDe(out.usuario, out.access_token) }
+  return { token: out.access_token, usuario, expiresAt: now + out.expira_en * 1000 }
 }
 
 export function loadSession(now = Date.now()): Session | null {
@@ -23,6 +26,8 @@ export function loadSession(now = Date.now()): Session | null {
       localStorage.removeItem(KEY)
       return null
     }
+    // sesión guardada antes de los permisos por pantalla
+    if (!Array.isArray(s.usuario.permisos)) s.usuario.permisos = permisosDe(s.usuario, s.token)
     return s
   } catch {
     return null
