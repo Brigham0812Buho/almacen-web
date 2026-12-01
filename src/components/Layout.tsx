@@ -34,6 +34,7 @@ const NAV = [
   { to: '/movimientos', label: 'Movimientos', icon: <SwapHorizIcon /> },
   { to: '/kardex', label: 'Kárdex', icon: <ReceiptLongIcon /> },
   { to: '/almacenes', label: 'Almacenes', icon: <WarehouseIcon /> },
+  { to: '/compras', label: 'Compras', icon: <WarehouseIcon /> },
   { to: '/categorias', label: 'Categorías', icon: <CategoryIcon /> },
 ]
 

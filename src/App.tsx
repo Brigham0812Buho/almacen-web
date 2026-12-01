@@ -4,6 +4,7 @@ import { useAuth } from './auth/authContext'
 import { Layout } from './components/Layout'
 import LoginPage from './pages/LoginPage'
 
+const ComprasPage = lazy(() => import('./pages/ComprasPage'))
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
 const ProductosPage = lazy(() => import('./pages/ProductosPage'))
 const MovimientosPage = lazy(() => import('./pages/MovimientosPage'))
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
     element: <RequireAuth><Layout /></RequireAuth>,
     children: [
       { index: true, element: <DashboardPage /> },
+      { path: 'compras', element: <ComprasPage /> },
       { path: 'productos', element: <ProductosPage /> },
       { path: 'movimientos', element: <MovimientosPage /> },
       { path: 'kardex/:productoId?', element: <KardexPage /> },
