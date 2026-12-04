@@ -49,6 +49,8 @@ export const api = {
   producto: (id: number) => http.get<Producto>(`/productos/${id}`),
   crearProducto: (data: ProductoIn) => http.post<Producto>('/productos', data),
   actualizarProducto: (id: number, data: ProductoUpdate) => http.patch<Producto>(`/productos/${id}`, data),
+  subirImagen: (id: number, archivo: File) =>
+    http.request<Producto>(`/productos/${id}/imagen`, { method: 'POST', body: archivo }),
   bajoMinimo: () => http.get<Producto[]>('/productos/bajo-minimo'),
   kardex: (productoId: number, almacenId?: number) =>
     http.get<Movimiento[]>(`/productos/${productoId}/kardex`, { almacen_id: almacenId }),

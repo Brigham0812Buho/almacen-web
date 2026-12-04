@@ -50,6 +50,7 @@ export interface StockAlmacen {
 }
 
 export interface Producto {
+  imagen_url?: string | null
   id: number
   codigo: string
   sku: string
@@ -72,6 +73,7 @@ export interface Producto {
 export type ProductoCatalogo = Omit<Producto, 'stock_total' | 'stock_por_almacen'>
 
 export interface ProductoIn {
+  imagen_url?: string | null
   codigo: string
   sku?: string | null
   nombre: string

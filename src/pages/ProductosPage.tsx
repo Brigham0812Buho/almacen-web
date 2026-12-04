@@ -2,11 +2,13 @@ import AddIcon from '@mui/icons-material/Add'
 import EditIcon from '@mui/icons-material/Edit'
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import {
-  Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, IconButton, MenuItem,
-  Switch, TextField, Tooltip, Typography,
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent,
+  DialogTitle, FormControlLabel, Grid, IconButton, InputAdornment, MenuItem, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../api/almacen'
 import type { Categoria, ProductoCatalogo, StockAlmacen } from '../api/types'
@@ -17,9 +19,11 @@ import { ErrorAlert } from '../components/ErrorAlert'
 import { PageHeader } from '../components/PageHeader'
 import { useLive } from '../hooks/useLive'
 import { fmtMoney } from '../utils/format'
+import { aCentimos, desglosarPrecio, desdeCentimos, precioDesdeTotal } from '../utils/precioProducto'
 import { hasErrors, number, pattern, required, toNumberOrNull, toTextOrNull, type Errors } from '../utils/validation'
 
 interface Form {
+  imagen_url: string
   codigo: string; sku: string; nombre: string; categoria_id: string; unidad: string; precio_venta: string
   gravado_igv: boolean; igv_rate: string; isc_rate: string; icbper_unit: string; stock_minimo: string; activo: boolean
 }
@@ -29,15 +33,24 @@ const UNIDADES = [
   { v: 'LTR', l: 'LTR — litro' }, { v: 'MTR', l: 'MTR — metro' }, { v: 'BX', l: 'BX — caja' }, { v: 'PK', l: 'PK — paquete' },
 ]
 
+function esImagenHttps(valor: string) {
+  try {
+    const url = new URL(valor.trim())
+    return valor.trim().length <= 2048 && url.protocol === 'https:' && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
 function validate(f: Form, creating: boolean): Errors<Form> {
   return {
     codigo: creating ? required(f.codigo, 50) ?? pattern(f.codigo, /^[A-Za-z0-9._-]+$/, 'Solo letras, números, punto, guion y guion bajo') : undefined,
     sku: creating && f.sku.trim().length > 50 ? 'Máximo 50 caracteres' : undefined,
     nombre: required(f.nombre, 150),
+    imagen_url: f.imagen_url.trim() && !esImagenHttps(f.imagen_url) ? 'Usa un enlace público HTTPS de hasta 2048 caracteres' : undefined,
     unidad: required(f.unidad, 10),
     precio_venta: number(f.precio_venta, { required: true, min: 0, decimals: 2, max: 99999999.99 }),
-    igv_rate: number(f.igv_rate, { min: 0, max: 1, decimals: 4 }),
-    isc_rate: number(f.isc_rate, { required: true, min: 0, max: 100, decimals: 2 }),
+    isc_rate: f.gravado_igv ? number(f.isc_rate, { required: true, min: 0, max: 100, decimals: 2 }) : undefined,
     icbper_unit: number(f.icbper_unit, { required: true, min: 0, decimals: 2 }),
     stock_minimo: number(f.stock_minimo, { required: true, min: 0, integer: true }),
   }
@@ -46,41 +59,113 @@ function validate(f: Form, creating: boolean): Errors<Form> {
 function ProductoDialog({ producto, categorias, onClose, onSaved }: {
   producto: ProductoCatalogo | 'new'; categorias: Categoria[]; onClose: () => void; onSaved: () => void
 }) {
-  const creating = producto === 'new'
-  const [form, setForm] = useState<Form>(creating
-    ? { codigo: '', sku: '', nombre: '', categoria_id: '', unidad: 'NIU', precio_venta: '', gravado_igv: true, igv_rate: '', isc_rate: '0', icbper_unit: '0', stock_minimo: '0', activo: true }
+  const [idCreado, setIdCreado] = useState<number>()
+  const creating = producto === 'new' && idCreado === undefined
+  const tieneArchivo = producto !== 'new' && (producto.imagen_url ?? '').startsWith('archivo:')
+  const [form, setForm] = useState<Form>(producto === 'new'
+    ? { imagen_url: '', codigo: '', sku: '', nombre: '', categoria_id: '', unidad: 'NIU', precio_venta: '', gravado_igv: true, igv_rate: '18', isc_rate: '0', icbper_unit: '0', stock_minimo: '0', activo: true }
     : {
-        codigo: producto.codigo, sku: producto.sku, nombre: producto.nombre, categoria_id: producto.categoria_id?.toString() ?? '',
+        imagen_url: tieneArchivo ? '' : producto.imagen_url ?? '', codigo: producto.codigo, sku: producto.sku, nombre: producto.nombre, categoria_id: producto.categoria_id?.toString() ?? '',
         unidad: producto.unidad, precio_venta: String(producto.precio_venta), gravado_igv: producto.gravado_igv,
-        igv_rate: producto.igv_rate == null ? '' : String(producto.igv_rate), isc_rate: String(producto.isc_rate),
+        igv_rate: producto.igv_rate == null ? '' : String(Number((producto.igv_rate * 100).toFixed(2))), isc_rate: String(producto.isc_rate),
         icbper_unit: String(producto.icbper_unit), stock_minimo: String(producto.stock_minimo), activo: producto.activo,
       })
+  const [archivo, setArchivo] = useState<File>()
+  const [vistaArchivo, setVistaArchivo] = useState<string>()
+  const [quitarArchivo, setQuitarArchivo] = useState(false)
+  useEffect(() => {
+    if (!archivo) {
+      setVistaArchivo(undefined)
+      return
+    }
+    const url = URL.createObjectURL(archivo)
+    setVistaArchivo(url)
+    return () => URL.revokeObjectURL(url)
+  }, [archivo])
   const [touched, setTouched] = useState(false)
+  const [totalEditado, setTotalEditado] = useState<string | null>(null)
+  const [avanzado, setAvanzado] = useState(false)
+  const [usarEnlace, setUsarEnlace] = useState(!tieneArchivo && producto !== 'new' && Boolean(producto.imagen_url))
+  const [fotoPendiente, setFotoPendiente] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const errors = touched ? validate(form, creating) : {}
-  const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+  const tasaConocida = !form.gravado_igv || Boolean(form.igv_rate)
+  const impuestos = {
+    igv: form.gravado_igv ? aCentimos(form.igv_rate) ?? 0 : 0,
+    isc: aCentimos(form.gravado_igv ? form.isc_rate : producto === 'new' ? '0' : String(producto.isc_rate)) ?? 0,
+    icbper: aCentimos(form.icbper_unit) ?? 0,
+  }
+  const baseIngresada = aCentimos(form.precio_venta)
+  const totalIngresado = totalEditado === null ? null : aCentimos(totalEditado)
+  const desglose = !tasaConocida ? null : totalEditado === null
+    ? baseIngresada === null ? null : desglosarPrecio(baseIngresada, impuestos)
+    : totalIngresado === null ? null : precioDesdeTotal(totalIngresado, impuestos)
+  const precioBase = totalEditado === null
+    ? baseIngresada === null ? form.precio_venta : desdeCentimos(baseIngresada)
+    : desglose ? desdeCentimos(desglose.base) : ''
+  const totalDistinto = desglose && totalIngresado !== null && desglose.total !== totalIngresado
+  const formCalculado = { ...form, precio_venta: precioBase }
+  const fallos = validate(formCalculado, creating)
+  if (totalEditado === null && form.precio_venta.trim() && baseIngresada === null) {
+    fallos.precio_venta = 'Ingresa un importe válido.'
+  }
+  const errors = touched ? fallos : {}
+
+  const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value
+    setForm(prev => ({ ...prev, [k]: value }))
+  }
   const field = (k: keyof Form) => ({ value: form[k] as string, onChange: set(k), error: !!errors[k], helperText: errors[k], fullWidth: true })
 
-  async function save() {
+  function editarBase(event: ChangeEvent<HTMLInputElement>) {
+    setTotalEditado(null)
+    set('precio_venta')(event)
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
     setTouched(true)
-    if (hasErrors(validate(form, creating))) return
+    if (hasErrors(fallos) || totalDistinto) {
+      if (fallos.sku || fallos.isc_rate || fallos.icbper_unit) setAvanzado(true)
+      if (fallos.imagen_url) setUsarEnlace(true)
+      return
+    }
     setBusy(true)
     setError(null)
     const common = {
       nombre: form.nombre.trim(),
+      ...((!tieneArchivo || quitarArchivo || form.imagen_url.trim()) && !archivo
+        ? { imagen_url: toTextOrNull(form.imagen_url) } : {}),
       categoria_id: toNumberOrNull(form.categoria_id),
       unidad: form.unidad.trim().toUpperCase(),
-      precio_venta: Number(form.precio_venta),
+      precio_venta: Number(precioBase),
       gravado_igv: form.gravado_igv,
-      igv_rate: toNumberOrNull(form.igv_rate),
-      isc_rate: Number(form.isc_rate),
+      ...(form.gravado_igv ? {
+        igv_rate: form.igv_rate ? Number((Number(form.igv_rate) / 100).toFixed(4)) : null,
+        isc_rate: Number(form.isc_rate),
+      } : {}),
       icbper_unit: Number(form.icbper_unit),
       stock_minimo: Number(form.stock_minimo),
     }
     try {
-      if (creating) await api.crearProducto({ ...common, codigo: form.codigo.trim(), sku: toTextOrNull(form.sku) })
-      else await api.actualizarProducto(producto.id, { ...common, activo: form.activo })
+      let id = producto === 'new' ? idCreado : producto.id
+      if (id === undefined) {
+        const nuevo = await api.crearProducto({
+          ...common,
+          codigo: form.codigo.trim(),
+          sku: toTextOrNull(form.sku),
+          isc_rate: common.isc_rate ?? 0,
+        })
+        id = nuevo.id
+        setIdCreado(id)
+      } else {
+        await api.actualizarProducto(id, { ...common, activo: form.activo })
+      }
+      if (archivo) {
+        setFotoPendiente(true)
+        await api.subirImagen(id, archivo)
+      }
       onSaved()
     } catch (e) {
       setError(e)
@@ -89,68 +174,225 @@ function ProductoDialog({ producto, categorias, onClose, onSaved }: {
     }
   }
 
+  const foto = vistaArchivo ?? (esImagenHttps(form.imagen_url) ? form.imagen_url.trim() : undefined)
+  const fotoGuardada = tieneArchivo && !quitarArchivo
+  const seccion = { border: 1, borderColor: 'divider', borderRadius: 2, p: { xs: 1.75, sm: 2.5 } }
+
+  function elegirFoto(event: ChangeEvent<HTMLInputElement>) {
+    const nuevaFoto = event.target.files?.[0]
+    event.target.value = ''
+    if (!nuevaFoto) return
+    if (nuevaFoto.type && !['image/jpeg', 'image/png', 'image/webp'].includes(nuevaFoto.type)) {
+      setError(new Error('Elige una foto JPG, PNG o WebP.'))
+      return
+    }
+    if (nuevaFoto.size > 5 * 1024 * 1024) {
+      setError(new Error('La foto supera 5 MB.'))
+      return
+    }
+    setError(null)
+    setArchivo(nuevaFoto)
+    setUsarEnlace(false)
+  }
+
+  function quitarFoto() {
+    if (archivo) {
+      setArchivo(undefined)
+      return
+    }
+    setForm(prev => ({ ...prev, imagen_url: '' }))
+    setQuitarArchivo(true)
+  }
+
+  const cerrar = fotoPendiente ? onSaved : onClose
+
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>{creating ? 'Nuevo producto' : `Editar ${producto.codigo}`}</DialogTitle>
-      <DialogContent>
-        <ErrorAlert error={error} />
-        <Grid container spacing={2} sx={{ mt: 0.5 }}>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="Código" required disabled={!creating} {...field('codigo')} helperText={errors.codigo ?? (creating ? 'Se vincula con facturación' : undefined)} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="SKU" disabled={!creating} {...field('sku')} helperText={errors.sku ?? (creating ? 'Por defecto = código' : undefined)} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField select label="Unidad SUNAT" required {...field('unidad')}>
-              {(UNIDADES.some((u) => u.v === form.unidad) ? UNIDADES : [...UNIDADES, { v: form.unidad, l: form.unidad }]).map((u) => (
-                <MenuItem key={u.v} value={u.v}>{u.l}</MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 8 }}>
-            <TextField label="Nombre" required {...field('nombre')} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField select label="Categoría" {...field('categoria_id')}>
-              <MenuItem value="">Sin categoría</MenuItem>
-              {categorias.map((c) => <MenuItem key={c.id} value={String(c.id)}>{c.nombre}</MenuItem>)}
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="Precio de venta (sin IGV)" required type="number" {...field('precio_venta')} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="Stock mínimo" required type="number" {...field('stock_minimo')} slotProps={{ htmlInput: { min: 0, step: 1 } }} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', alignItems: 'center' }}>
-            <FormControlLabel control={<Switch checked={form.gravado_igv} onChange={(e) => setForm({ ...form, gravado_igv: e.target.checked })} />} label="Gravado con IGV" />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="Tasa IGV (fracción)" type="number" {...field('igv_rate')} helperText={errors.igv_rate ?? 'Vacío = tasa global (0.18)'} slotProps={{ htmlInput: { min: 0, max: 1, step: '0.01' } }} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="ISC (%)" type="number" {...field('isc_rate')} slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <TextField label="ICBPER por unidad" type="number" {...field('icbper_unit')} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
-          </Grid>
-          {!creating && (
-            <Grid size={{ xs: 12, sm: 4 }} sx={{ display: 'flex', alignItems: 'center' }}>
-              <FormControlLabel control={<Switch checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.target.checked })} />} label="Activo" />
+    <Dialog open onClose={busy ? undefined : cerrar} fullWidth maxWidth="md" aria-labelledby="producto-dialog-titulo">
+      <Box component="form" onSubmit={save} noValidate sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <DialogTitle id="producto-dialog-titulo" sx={{ pb: 1.5 }}>
+          {creating ? 'Nuevo producto' : 'Editar producto'}
+          {!creating && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{form.codigo}</Typography>}
+        </DialogTitle>
+        <DialogContent dividers>
+          <ErrorAlert error={error} onClose={() => setError(null)} />
+          {fotoPendiente && !busy && <Alert severity="warning" sx={{ mb: 2 }}>
+            Los datos del producto se guardaron. Vuelve a guardar para reintentar la foto o quítala para finalizar.
+          </Alert>}
+          {touched && hasErrors(errors) && <Alert severity="error" sx={{ mb: 2 }}>
+            Revisa los campos marcados antes de guardar.
+          </Alert>}
+          <Box component="fieldset" disabled={busy} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, md: 7 }}>
+                <Stack spacing={2}>
+                  <Box component="section" sx={seccion} aria-labelledby="producto-datos">
+                    <Typography component="h3" variant="subtitle1" id="producto-datos" sx={{ fontWeight: 700, mb: 2 }}>Datos del producto</Typography>
+                    <Grid container spacing={2}>
+                      <Grid size={12}>
+                        <TextField label="Nombre del producto" autoFocus required {...field('nombre')} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField label="Código del producto" required disabled={!creating} {...field('codigo')}
+                          helperText={errors.codigo ?? (creating ? 'Identificador único, por ejemplo CAFE-250.' : 'El código se fijó al crear el producto.')} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField select label="Categoría" {...field('categoria_id')}>
+                          <MenuItem value="">Sin categoría</MenuItem>
+                          {categorias.map(c => <MenuItem key={c.id} value={String(c.id)}>{c.nombre}</MenuItem>)}
+                        </TextField>
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField select label="Unidad de medida" required {...field('unidad')}>
+                          {(UNIDADES.some(u => u.v === form.unidad) ? UNIDADES : [...UNIDADES, { v: form.unidad, l: form.unidad }]).map(u => (
+                            <MenuItem key={u.v} value={u.v}>{u.l}</MenuItem>
+                          ))}
+                        </TextField>
+                      </Grid>
+                      {!creating && <Grid size={{ xs: 12, sm: 6 }} sx={{ display: 'flex', alignItems: 'center' }}>
+                        <FormControlLabel label="Producto activo" control={<Switch checked={form.activo}
+                          onChange={(_, activo) => setForm(prev => ({ ...prev, activo }))} />} />
+                      </Grid>}
+                    </Grid>
+                  </Box>
+                  <Box component="section" sx={seccion} aria-labelledby="producto-venta">
+                    <Typography component="h3" variant="subtitle1" id="producto-venta" sx={{ fontWeight: 700, mb: 2 }}>Precio e inventario</Typography>
+                    <Grid container spacing={2}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <FormControlLabel label="Aplica IGV" control={<Switch checked={form.gravado_igv}
+                          onChange={(_, gravado_igv) => setForm(prev => ({ ...prev, gravado_igv }))} />} />
+                      </Grid>
+                      {form.gravado_igv && <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField select label="Tasa de IGV" fullWidth
+                          value={form.igv_rate === '10' || form.igv_rate === '18' ? form.igv_rate : ''}
+                          onChange={set('igv_rate')}
+                          slotProps={{
+                            inputLabel: { shrink: true },
+                            select: {
+                              displayEmpty: true,
+                              renderValue: (valor) => valor
+                                ? `${valor} %`
+                                : form.igv_rate ? `${form.igv_rate} % (guardada)` : 'Tasa general',
+                            },
+                          }}>
+                          <MenuItem value="10">10 %</MenuItem>
+                          <MenuItem value="18">18 %</MenuItem>
+                        </TextField>
+                      </Grid>}
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField label="Precio base" fullWidth required
+                          value={totalEditado === null ? form.precio_venta : precioBase}
+                          onChange={editarBase}
+                          onBlur={() => {
+                            if (totalEditado === null && baseIngresada !== null) {
+                              setForm(prev => ({ ...prev, precio_venta: desdeCentimos(baseIngresada) }))
+                            }
+                          }}
+                          error={Boolean(errors.precio_venta) && totalEditado === null}
+                          helperText={totalEditado === null ? errors.precio_venta ?? 'Sin impuestos.' : 'Base calculada a partir del total.'}
+                          slotProps={{ input: { startAdornment: <InputAdornment position="start">S/</InputAdornment> }, htmlInput: { inputMode: 'decimal' } }} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField label="Total a cobrar" fullWidth disabled={!tasaConocida}
+                          value={totalEditado ?? (desglose ? desdeCentimos(desglose.total) : '')}
+                          onChange={e => setTotalEditado(e.target.value)}
+                          onBlur={() => { if (totalIngresado !== null) setTotalEditado(desdeCentimos(totalIngresado)) }}
+                          error={Boolean(totalDistinto || (totalEditado !== null && errors.precio_venta))}
+                          helperText={!tasaConocida ? 'Elige 10 % o 18 % para calcularlo.'
+                            : totalEditado !== null && errors.precio_venta ? 'Ingresa un importe válido.'
+                            : 'Puedes editar la base o el total.'}
+                          slotProps={{ input: { startAdornment: <InputAdornment position="start">S/</InputAdornment> }, htmlInput: { inputMode: 'decimal' } }} />
+                      </Grid>
+                      {desglose && <Grid size={12}>
+                        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }} aria-live="polite">
+                          {form.gravado_igv && <Typography variant="body2">IGV <strong>{fmtMoney(desglose.igv / 100)}</strong></Typography>}
+                          {desglose.isc > 0 && <Typography variant="body2">ISC <strong>{fmtMoney(desglose.isc / 100)}</strong></Typography>}
+                          {desglose.icbper > 0 && <Typography variant="body2">ICBPER <strong>{fmtMoney(desglose.icbper / 100)}</strong></Typography>}
+                        </Stack>
+                        {(desglose.isc > 0 || desglose.icbper > 0) && <Typography variant="caption" color="text.secondary">
+                          Total unitario de Facturación. La tienda en línea muestra el precio con IGV.
+                        </Typography>}
+                        {totalDistinto && <Alert severity="info" sx={{ mt: 1 }}
+                          action={<Button color="inherit" size="small" onClick={() => setTotalEditado(desdeCentimos(desglose.total))}>
+                            Usar {fmtMoney(desglose.total / 100)}
+                          </Button>}>
+                          Con una base de dos decimales, el total más cercano es {fmtMoney(desglose.total / 100)}.
+                        </Alert>}
+                      </Grid>}
+                      <Grid size={12}>
+                        <TextField label="Avisar con stock de" required type="number" {...field('stock_minimo')}
+                          helperText={errors.stock_minimo ?? 'Umbral para la alerta de stock bajo.'}
+                          slotProps={{ htmlInput: { min: 0, step: 1 } }} />
+                      </Grid>
+                    </Grid>
+                    {creating && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                      Para sumar existencias, registra una entrada después de guardar el producto.
+                    </Typography>}
+                  </Box>
+                </Stack>
+              </Grid>
+              <Grid size={{ xs: 12, md: 5 }}>
+                <Stack component="section" sx={seccion} spacing={1.5} aria-labelledby="producto-foto">
+                  <Typography component="h3" variant="subtitle1" id="producto-foto" sx={{ fontWeight: 700 }}>Foto para la tienda</Typography>
+                  <Box sx={{ aspectRatio: '4 / 3', maxHeight: 220, display: 'grid', placeItems: 'center',
+                    borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
+                    {foto ? <Box component="img" src={foto} key={foto} alt="Vista previa de la foto" referrerPolicy="no-referrer"
+                      sx={{ width: '100%', height: '100%', minHeight: 0, objectFit: 'contain' }} />
+                      : <Stack spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary', textAlign: 'center', px: 1 }}>
+                        <PhotoCameraOutlinedIcon />
+                        <Typography variant="body2">{fotoGuardada ? 'Foto guardada en Almacén' : 'Aún no hay foto'}</Typography>
+                      </Stack>}
+                  </Box>
+                  <Button component="label" variant="outlined" startIcon={<PhotoCameraOutlinedIcon />} disabled={busy}>
+                    {foto || fotoGuardada ? 'Elegir otra foto' : 'Elegir foto'}
+                    <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirFoto} />
+                  </Button>
+                  <Typography variant="caption" color="text.secondary">JPG, PNG o WebP · hasta 5 MB</Typography>
+                  {archivo && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{archivo.name}</Typography>}
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+                    {!archivo && <Button size="small" onClick={() => setUsarEnlace(prev => !prev)} aria-expanded={usarEnlace}>
+                      {usarEnlace ? 'Ocultar enlace' : 'Usar un enlace'}
+                    </Button>}
+                    {(archivo || fotoGuardada || form.imagen_url) && <Button size="small" color="inherit" onClick={quitarFoto}>
+                      Quitar foto
+                    </Button>}
+                  </Stack>
+                  {usarEnlace && !archivo && <TextField label="Enlace público HTTPS" type="url" {...field('imagen_url')} />}
+                </Stack>
+              </Grid>
+              <Grid size={12}>
+                <Accordion disableGutters elevation={0} expanded={avanzado} onChange={(_, abierto) => setAvanzado(abierto)}
+                  sx={{ border: 1, borderColor: 'divider', borderRadius: '8px !important', '&::before': { display: 'none' } }}>
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />} id="producto-impuestos" aria-controls="producto-impuestos-panel">
+                    <Typography sx={{ fontWeight: 700 }}>Impuestos y SKU</Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <Grid container spacing={2}>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField label="SKU" disabled={!creating} {...field('sku')}
+                          helperText={errors.sku ?? (creating ? 'Opcional. Puedes usar el mismo código.' : undefined)} />
+                      </Grid>
+                      {form.gravado_igv && <>
+                        <Grid size={{ xs: 12, sm: 4 }}>
+                          <TextField label="ISC (%)" type="number" {...field('isc_rate')}
+                            slotProps={{ htmlInput: { min: 0, max: 100, step: '0.01' } }} />
+                        </Grid>
+                      </>}
+                      <Grid size={{ xs: 12, sm: 4 }}>
+                        <TextField label="ICBPER por unidad" type="number" {...field('icbper_unit')}
+                          slotProps={{ htmlInput: { min: 0, step: '0.01' } }} />
+                      </Grid>
+                    </Grid>
+                  </AccordionDetails>
+                </Accordion>
+              </Grid>
             </Grid>
-          )}
-        </Grid>
-        {creating && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            El producto se crea sin stock. Registra su ingreso en Movimientos → Entrada.
-          </Typography>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button variant="contained" onClick={save} loading={busy}>Guardar</Button>
-      </DialogActions>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={cerrar} disabled={busy}>{fotoPendiente ? 'Cerrar' : 'Cancelar'}</Button>
+          <Button type="submit" variant="contained" loading={busy}>{creating ? 'Crear producto' : 'Guardar cambios'}</Button>
+        </DialogActions>
+      </Box>
     </Dialog>
   )
 }

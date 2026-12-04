@@ -144,7 +144,8 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
 
   async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+    const archivo = opts.body instanceof Blob ? opts.body : undefined
+    if (opts.body !== undefined) headers['Content-Type'] = archivo ? 'application/octet-stream' : 'application/json'
     const token = opts.skipAuth ? null : options.getToken?.()
     if (token) headers.Authorization = `Bearer ${token}`
 
@@ -153,7 +154,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
       response = await doFetch(buildUrl(options.baseUrl, path, opts.query), {
         method: opts.method ?? 'GET',
         headers,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body: archivo ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
         signal: opts.signal,
       })
     } catch (cause) {
